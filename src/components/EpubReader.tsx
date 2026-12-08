@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useCommittedCallback } from '@/hooks/useCommittedCallback';
 import ePub, { type Book, type Rendition } from 'epubjs';
 import { EpubReadingController } from '@/lib/epub-reader/controller';
+import { openEpubBook } from '@/lib/epub-reader/open';
 import { EpubRelativePaginator, getReaderFileName } from '@/lib/epub-reader/pagination';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -325,7 +326,9 @@ export default function EpubReader({
 
   useEffect(() => {
     let cancelled = false;
+    const openingAbort = new AbortController();
     let activeBook: Book | null = null;
+    let activeOpening: Promise<void> | null = null;
     let activeRendition: Rendition | null = null;
     let activeController: EpubReadingController | null = null;
     let activePaginator: EpubRelativePaginator | null = null;
@@ -339,7 +342,7 @@ export default function EpubReader({
       const bookToDispose = activeBook;
       const renditionToDispose = activeRendition;
       const paginatorToDispose = activePaginator;
-      const opened = (bookToDispose as any)?.opened;
+      const openingAndNavigation = activeOpening?.then(() => bookToDispose?.loaded.navigation);
       const started = (renditionToDispose as any)?.started;
       const loading = activeLoadPromise;
       paginatorToDispose?.close();
@@ -358,10 +361,8 @@ export default function EpubReader({
         } catch {}
         mount?.remove();
       };
-      const pendingLifecycle = [loading, opened, started, paginating].filter(
-        (task): task is Promise<unknown> => Boolean(task && typeof task.then === 'function')
-      );
-      if (pendingLifecycle.length > 0) {
+      const pendingLifecycle = [loading, openingAndNavigation, started, paginating];
+      if (pendingLifecycle.some(Boolean)) {
         // epub.js finishes internal CSS/resource replacement asynchronously.
         // Its rendition also processes queued start/display work; wait for the
         // complete load lifecycle before clearing objects during a quick exit.
@@ -389,14 +390,19 @@ export default function EpubReader({
       containerRef.current.innerHTML = '';
 
       try {
-        if (!sourceBase64 && !sourceBuffer) {
-          const response = await fetch(epubUrl, { method: 'HEAD' });
-          if (!response.ok) throw new Error(`No se encontró ${epubUrl}.`);
-        }
-        if (cancelled) return;
-
         const source = sourceBuffer ?? (sourceBase64 ? base64ToArrayBuffer(sourceBase64) : epubUrl);
-        const book = ePub(source as any);
+        const book = ePub();
+        activeBook = book;
+        const { opening, ready } = openEpubBook(book, source, openingAbort.signal, (error) => {
+          pushDevLiveTrace({ level: 'warn', source: 'epub-reader', message: 'No se pudo cargar el índice EPUB.', data: String(error) });
+        });
+        activeOpening = opening;
+        await ready;
+        if (cancelled || !containerRef.current) return;
+
+        void book.loaded.navigation.then(nav => {
+          if (!cancelled) setTocEntries(flattenToc(nav?.toc || []));
+        });
         const initialWidth = snapToGrid(containerRef.current.clientWidth);
         const initialHeight = snapToGrid(containerRef.current.clientHeight);
         // Each effect owns its DOM mount: a cancelled async load must not attach to the next book's stage.
@@ -411,7 +417,6 @@ export default function EpubReader({
           minSpreadWidth: 9999,
           resizeOnOrientationChange: false,
         });
-        activeBook = book;
         activeRendition = rendition;
         bookRef.current = book;
         renditionRef.current = rendition;
@@ -548,12 +553,6 @@ export default function EpubReader({
         rendition.on('selected', onSelected);
         (rendition as any).__cotidieOnSelected = onSelected;
 
-        const nav = await book.loaded.navigation;
-        if (cancelled) return;
-        if (!cancelled) {
-          setTocEntries(flattenToc(nav?.toc || []));
-        }
-
         const storedBookmarks = safeParseList<BookmarkItem>(window.localStorage.getItem(bookmarksStorageKey))
           .filter((item) => typeof item?.cfi === 'string' && typeof item?.label === 'string');
         if (!cancelled) setBookmarks(storedBookmarks);
@@ -610,6 +609,7 @@ export default function EpubReader({
 
     return () => {
       cancelled = true;
+      openingAbort.abort();
       const r: any = activeRendition as any;
       try {
         r?.off?.('selected', r?.__cotidieOnSelected);

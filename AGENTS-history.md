@@ -9002,3 +9002,25 @@ Pasaron 157 pruebas, los tipos, la exportación web y la comprobación de 126 en
 ### Archivos Modificados
 
 scripts/lectionary-santiago-chile.json, scripts/lectionary-ordo-chile.json, scripts/vendor-lectionary-chile.py, public/liturgy/lectionary-cl.json.gzip, src/lib/liturgy-hours-reader.ts, src/lib/liturgy-mass-reader.ts, src/components/LiturgyHours.tsx, tests/liturgy-hours.cjs, docs/LITURGIA-DE-LAS-HORAS.md, src/lib/prayers/plan-de-vida/santa-misa/lecturas-de-la-misa/AGENTS.md y AGENTS-history.md.
+
+## 2026-12-08 — Apertura de EPUB personales
+
+### Planificacion
+
+Investigar la carga indefinida al abrir un libro personal en Lectura Espiritual. Revisar la apertura del paquete, el índice y la presentación del primer capítulo.
+
+### Ejecucion
+
+La apertura utiliza la promesa que devuelve epub.js y deja de esperar el índice para mostrar el libro. Si epub.js rechaza el índice, inicializa uno vacío y conserva el acceso a los capítulos disponibles. La apertura informa errores del paquete, tiene un límite de espera de 20 segundos y cancela la espera al salir del lector.
+
+### Validacion
+
+Pasaron las 51 pruebas de persistencia y lectura, incluidas las regresiones con un capítulo legible y un índice ausente, un índice válido, un paquete ausente y una apertura que no responde. Cuatro pruebas de notificaciones de la suite general no pudieron crear sus temporales fuera del espacio autorizado. El coordinador de compilación se detuvo al consultar CIM. ADB recibió acceso denegado a la interfaz USB y no pudo abrir el puerto local 5037. La reproducción con el libro del usuario y la validación en Android siguen pendientes.
+
+### Archivos Modificados
+
+src/components/EpubReader.tsx, src/lib/epub-reader/open.ts, tests/reading-persistence.cjs, tests/READING-VALIDATION.md y AGENTS-history.md.
+
+### Continuación y prueba en Android
+
+ADB detectó el Z2468N desde la sesión de escritorio. La compilación firmada 6.6.5 se instaló conservando los datos. Con «Imitación de Cristo.epub» se verificaron la apertura de la copia existente, el salto a un capítulo desde el índice, una importación nueva desde Descargas y la reapertura en la página guardada. La copia de prueba se retiró después de la comprobación. El fallo original de espera indefinida no se reprodujo en este dispositivo durante la intervención.

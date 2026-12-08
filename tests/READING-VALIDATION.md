@@ -1,5 +1,13 @@
 # Persistencia de lectura: validación
 
+## Apertura de EPUB — 08/12/2026
+
+La lectura puede empezar mientras se carga el índice. Si el EPUB contiene capítulos legibles pero falta el archivo de navegación declarado, la lectura abre con el índice vacío. Si falta el paquete interno, se informa el fallo de apertura. La espera inicial tiene un límite de 20 segundos y se cancela al cerrar el lector.
+
+`tests/reading-persistence.cjs` usa epub.js real con archivos generados en memoria para cubrir un índice válido, un índice ausente y un paquete ausente. También prueba el vencimiento y la cancelación de la espera.
+
+En Android 15 (Z2468N), la versión 6.6.4 abrió la copia ya guardada de «Imitación de Cristo». Con la actualización a 6.6.5 se abrió la biblioteca existente y se navegó desde el índice a un capítulo. Una importación nueva desde Descargas abrió en la página 1. Tras avanzar a la página 2, cerrar el lector y volver a abrir esa copia, se restauró la página 2. Se retiró la copia de prueba y se comprobó que la original seguía en la biblioteca. La espera indefinida reportada no se reprodujo en esta sesión.
+
 ## Seguridad local — 15/10/2026
 
 La captura de ancla tiene presupuestos de nodos, rectángulos y mediciones. Ante contenido excesivo usa el CFI diagnóstico, marcado como fallback, sin aceptar un centro parcial. Regresiones Node cubren nodos enormes, muchos nodos/rectángulos y caracteres, además del segundo spine visible. Queda por comprobar en PWA/WebView real la restauración, columnas, rotación y tipografía con estos límites; las pruebas Node no certifican geometría física.

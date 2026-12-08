@@ -43,9 +43,68 @@ const { persistence } = require('../src/lib/persistence.ts');
 const privateStorage = require('../src/lib/private-storage.ts');
 const imports = require('../src/lib/import-safety.ts');
 const { validateEpubArchive } = require('../src/lib/epub-import-safety.ts');
+const { openEpubBook } = require('../src/lib/epub-reader/open.ts');
 const { getLocalDateKey } = require('../src/lib/calendar-date.ts');
 const { normalizeBackupState } = require('../src/context/settings/normalize.ts');
 const { validateSettingsData, validatePlanReferences } = require('../src/lib/settings-validation.ts');
+
+test('epub.js opens a readable chapter even when the declared navigation file is missing', async (t) => {
+  const { default: ePub } = require('epubjs');
+  const JSZip = require('jszip');
+  const priorWindow = global.window;
+  global.window = { decodeURIComponent, URL };
+  t.after(() => {
+    if (priorWindow) global.window = priorWindow;
+    else delete global.window;
+  });
+  const zip = new JSZip();
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+  zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>');
+  zip.file('chapter.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Capítulo</title></head><body><p>Texto de prueba.</p></body></html>');
+  zip.file('book.opf', `<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+    <metadata/><manifest>
+      <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>
+      <item id="nav" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    </manifest><spine toc="nav"><itemref idref="chapter"/></spine></package>`);
+
+  const missingIndex = await zip.generateAsync({ type: 'arraybuffer' });
+  validateEpubArchive(missingIndex);
+  const book = ePub();
+  const warnings = [];
+  await openEpubBook(book, missingIndex, new AbortController().signal, error => warnings.push(error)).ready;
+  assert.deepEqual((await book.loaded.navigation).toc, []);
+  assert.equal(warnings.length, 1);
+  const chapter = await book.section(0).load(book.load.bind(book));
+  assert.match(chapter.textContent, /Texto de prueba/);
+  book.destroy();
+
+  zip.file('toc.ncx', `<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/">
+    <navMap><navPoint id="ch"><navLabel><text>Capítulo</text></navLabel><content src="chapter.xhtml"/></navPoint></navMap></ncx>`);
+  const withIndex = await zip.generateAsync({ type: 'arraybuffer' });
+  const indexed = ePub();
+  await openEpubBook(indexed, withIndex, new AbortController().signal, () => assert.fail('Unexpected navigation failure')).ready;
+  assert.equal((await indexed.loaded.navigation).toc[0].href, 'chapter.xhtml');
+  indexed.destroy();
+
+  zip.remove('book.opf');
+  const missingPackage = await zip.generateAsync({ type: 'arraybuffer' });
+  validateEpubArchive(missingPackage);
+  const broken = ePub();
+  await assert.rejects(openEpubBook(broken, missingPackage, new AbortController().signal, () => {}).ready,
+    error => error?.message?.includes('book.opf'));
+  broken.destroy();
+});
+
+test('an EPUB that never finishes opening times out, and closing cancels the wait', async () => {
+  const book = () => ({ open: async () => {}, opened: new Promise(() => {}), loadNavigation: async () => {} });
+  const report = () => assert.fail('Unexpected navigation failure');
+  const source = new ArrayBuffer(0);
+  await assert.rejects(openEpubBook(book(), source, new AbortController().signal, report, 10).ready, /tardó demasiado/);
+  const abort = new AbortController();
+  const { ready } = openEpubBook(book(), source, abort.signal, report);
+  abort.abort();
+  await assert.rejects(ready, { name: 'AbortError' });
+});
 
 test('invalid imported dates are rejected and legacy saved dates normalize safely', () => {
   for (const date of ['not-a-date', ' ', '999999-12-31', {}, 42]) {
