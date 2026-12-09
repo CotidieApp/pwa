@@ -28,6 +28,11 @@ type StoredPersonalEpubMeta = {
 const INDEX_STORAGE_KEY = 'cotidie_personal_epubs_index';
 const MAX_EPUB_SIZE_BYTES = 25 * 1024 * 1024;
 
+const formatEpubSize = (sizeBytes: number): string => {
+  if (sizeBytes < 1_000) return `${sizeBytes} B`;
+  if (sizeBytes < 1_000_000) return `${(sizeBytes / 1_000).toLocaleString('es-CL')} KB`;
+  return `${(sizeBytes / 1_000_000).toLocaleString('es-CL', { maximumFractionDigits: 2 })} MB`;
+};
 
 const loadStoredEpubs = (): StoredPersonalEpubMeta[] => {
   if (typeof window === 'undefined') return [];
@@ -297,7 +302,7 @@ export default function PersonalEpubLibrary({ registerBackHandler }: PersonalEpu
                     {item.name}
                   </div>
                   <div className="text-xs text-muted-foreground ml-5">
-                    {new Date(item.updatedAt).toLocaleString()} · {Math.max(1, Math.round(item.sizeBytes / 1024 / 1024))}MB
+                    {new Date(item.updatedAt).toLocaleString()} · {formatEpubSize(item.sizeBytes)}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">

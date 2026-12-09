@@ -1,2 +1,2 @@
 // 📦 src/lib/version.ts
-export const appVersion = "6.6.5";
+export const appVersion = "6.6.6";

@@ -2,6 +2,42 @@
 
 Historial de intervenciones del asistente en el repo.
 
+## 2026-11-29 — Oraciones del Mes de María
+
+### Planificacion
+
+Cotejar las oraciones inicial y final de Cotidie con la tradición chilena y revisar el tuteo. [Conferencia Episcopal de Chile](https://www.iglesia.cl/especiales/mesmaria2026/) y [Obispado Castrense de Chile](https://www.obispadocastrensechile-cl.iglesiacl.org/1034-se-inicia-el-mes-de-maria-en-chile.html).
+
+### Ejecucion
+
+Corregir la puntuación de la oración inicial y recuperar en la final la fórmula de ofrecer los corazones para agradar a María. Aclarar el sujeto de las peticiones e identificar la Iglesia y la caridad como las de Jesús. Ambas oraciones tutean a María.
+
+### Validacion
+
+Pasaron las tres pruebas de `tests/devotional-content.cjs` y una comprobación de los dos textos exportados, el tuteo, los pasajes corregidos y el orden de la sección.
+
+### Archivos Modificados
+
+`src/lib/prayers/plan-de-vida/mes-de-maria.ts` y `AGENTS-history.md`.
+
+## 2026-11-25 — Tamaño de EPUB personales
+
+### Planificacion
+
+Corregir la etiqueta de tamaño de los archivos en Lectura Espiritual > Personal.
+
+### Ejecucion
+
+Mostrar el tamaño registrado en bytes, KB o MB con unidades decimales y formato chileno. La unidad cambia a KB a partir de 1.000 bytes y a MB a partir de 1.000.000 de bytes.
+
+### Validacion
+
+Diez casos de formato pasaron en Node, incluidos los dos cambios de unidad. El coordinador de TypeScript se detuvo antes de ejecutar la comprobación por falta de acceso a CIM. Sin prueba en dispositivo.
+
+### Archivos Modificados
+
+`src/components/PersonalEpubLibrary.tsx` y `AGENTS-history.md`.
+
 ## 2026-11-23 — Diferencia de tamaño entre APK históricos
 
 ### Planificacion
