@@ -9060,3 +9060,39 @@ src/components/EpubReader.tsx, src/lib/epub-reader/open.ts, tests/reading-persis
 ### Continuación y prueba en Android
 
 ADB detectó el Z2468N desde la sesión de escritorio. La compilación firmada 6.6.5 se instaló conservando los datos. Con «Imitación de Cristo.epub» se verificaron la apertura de la copia existente, el salto a un capítulo desde el índice, una importación nueva desde Descargas y la reapertura en la página guardada. La copia de prueba se retiró después de la comprobación. El fallo original de espera indefinida no se reprodujo en este dispositivo durante la intervención.
+
+## 2026-12-16 — Encabezado de borde a borde en el lector EPUB
+
+### Planificacion
+
+Extender el encabezado compartido del Nuevo Testamento y de Lectura Espiritual > Personal hasta los bordes de pantalla y detrás de la barra de estado.
+
+### Ejecucion
+
+El encabezado usa una superficie continua del tema y aplica los insets superior y laterales al contenido. El cálculo de contraste toma el fondo del encabezado al mostrar los controles y el fondo de lectura al ocultarlos. El fondo de lectura también cubre el área inferior.
+
+### Validacion
+
+Pasaron las 51 pruebas de persistencia y lectura. Se comprobaron la transpilación del componente, las dos rutas y el CSS generado por Tailwind. La comprobación completa de tipos quedó pendiente porque el coordinador recibió acceso denegado al consultar CIM. Falta verificar el aspecto en Android físico.
+
+### Archivos Modificados
+
+`src/components/EpubReader.tsx` y `AGENTS-history.md`.
+
+## 2026-12-16 — Quitar subrayados en el lector EPUB
+
+### Planificacion
+
+Permitir quitar un subrayado existente directamente desde el texto en Nuevo Testamento y Lectura Espiritual > Personal.
+
+### Ejecucion
+
+Tocar el texto marcado abre la opción «Quitar subrayado» para ese fragmento. La acción borra la anotación visible y su registro guardado mediante la misma ruta que el panel de subrayados. El lector comprueba que el rango pertenezca al capítulo activo antes de detectar un toque o una selección sobre él.
+
+### Validacion
+
+Pasaron 52 pruebas de lectura y persistencia, incluida una regresión para subrayados de varias líneas, rangos obsoletos y coincidencias de coordenadas en capítulos distintos. Los archivos modificados se transpilaron sin diagnósticos. El coordinador de tipos no pudo consultar CIM. Queda pendiente probar el gesto en Android físico y PWA.
+
+### Archivos Modificados
+
+`src/components/EpubReader.tsx`, `src/lib/epub-reader/helpers.ts`, `tests/reading-persistence.cjs`, `tests/READING-VALIDATION.md` y `AGENTS-history.md`.

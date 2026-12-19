@@ -44,9 +44,37 @@ const privateStorage = require('../src/lib/private-storage.ts');
 const imports = require('../src/lib/import-safety.ts');
 const { validateEpubArchive } = require('../src/lib/epub-import-safety.ts');
 const { openEpubBook } = require('../src/lib/epub-reader/open.ts');
+const { findHighlightAtPoint } = require('../src/lib/epub-reader/helpers.ts');
 const { getLocalDateKey } = require('../src/lib/calendar-date.ts');
 const { normalizeBackupState } = require('../src/context/settings/normalize.ts');
 const { validateSettingsData, validatePlanReferences } = require('../src/lib/settings-validation.ts');
+
+test('EPUB highlight taps match a saved range in the active chapter and only on its text lines', () => {
+  const highlight = { cfiRange: 'epubcfi(/6/2!/4/2/1,:2,:20)' };
+  const otherChapter = { cfiRange: 'epubcfi(/6/4!/4/2/1,:2,:20)' };
+  const obsolete = { cfiRange: 'epubcfi(/6/2!/4/4/1,:2,:20)' };
+  const resolvedCfis = [];
+  const contents = {
+    sectionIndex: 0,
+    range(cfiRange) {
+      resolvedCfis.push(cfiRange);
+      if (cfiRange === obsolete.cfiRange) throw new Error('Unresolvable range');
+      return {
+        collapsed: false,
+        getClientRects: () => [
+          { left: 80, right: 110, top: 10, bottom: 20 },
+          { left: 10, right: 50, top: 25, bottom: 35 },
+        ],
+      };
+    },
+  };
+
+  assert.equal(findHighlightAtPoint(contents, [otherChapter], 20, 30), undefined);
+  assert.deepEqual(resolvedCfis, []);
+  assert.equal(findHighlightAtPoint(contents, [obsolete, highlight], 20, 30), highlight);
+  assert.equal(findHighlightAtPoint(contents, [highlight], 90, 15), highlight);
+  assert.equal(findHighlightAtPoint(contents, [highlight], 90, 30), undefined);
+});
 
 test('epub.js opens a readable chapter even when the declared navigation file is missing', async (t) => {
   const { default: ePub } = require('epubjs');

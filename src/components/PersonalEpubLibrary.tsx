@@ -30,8 +30,13 @@ const MAX_EPUB_SIZE_BYTES = 25 * 1024 * 1024;
 
 const formatEpubSize = (sizeBytes: number): string => {
   if (sizeBytes < 1_000) return `${sizeBytes} B`;
-  if (sizeBytes < 1_000_000) return `${(sizeBytes / 1_000).toLocaleString('es-CL')} KB`;
-  return `${(sizeBytes / 1_000_000).toLocaleString('es-CL', { maximumFractionDigits: 2 })} MB`;
+  if (sizeBytes < 1_000_000) {
+    return `${(sizeBytes / 1_000).toLocaleString('es-CL', { maximumFractionDigits: 0 })} KB`;
+  }
+  return `${(sizeBytes / 1_000_000).toLocaleString('es-CL', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} MB`;
 };
 
 const loadStoredEpubs = (): StoredPersonalEpubMeta[] => {

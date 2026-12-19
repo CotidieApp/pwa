@@ -94,6 +94,10 @@ volver, índice, búsqueda NT/general, marcadores, subrayados, temas y safe area
 | 9. NT PWA offline | Descargar NT, activar modo avión y continuar. Mantener progreso, marcadores y subrayados con identidad `nuevo-testamento.epub`; comprobar también el NT empaquetado del APK. | OK para NT empaquetado, navegación y persistencia. | OK en Chrome USB con el build exacto: tras detener el servidor y retirar `adb reverse`, se creó un subrayado con nota y un marcador, se desmontó/reabrió el lector desde el SPA y el EPUB de IDB reapareció con ambos registros y un `g.cotidie-highlight`. Los datos de prueba se retiraron. El host de desarrollo `localhost` desregistra deliberadamente el service worker, por lo que no se atribuye a esta prueba una recarga dura offline del shell. |
 | 10. Personal heredado | Abrir un libro histórico desde localStorage. Conservar nombre, ID `personal-${id}.epub`, binario, progreso y anotaciones tras migrarlo a IDB. | Parcial: «Magnifica Humanitas» (registro 9/7/2026) abrió, restauró 14/23 y avanzó sin error. El origen localStorage previo a su migración no puede demostrarse después del hecho; lo cubre la prueba automatizada. | Pendiente de dispositivo. |
 
+## Quitar un subrayado
+
+En Nuevo Testamento y en Lectura Espiritual > Personal, guardar dos subrayados y reabrir el libro. Tocar uno, pulsar «Cancelar» y comprobar que sigue visible. Volver a tocarlo y pulsar «Quitar subrayado». Comprobar que desaparece de la página y del panel de subrayados. Cerrar y reabrir el libro y comprobar que solo se conserva el otro subrayado. Repetir seleccionando una parte de un subrayado y comprobar que un toque fuera del texto marcado conserva la navegación habitual.
+
 ## Corrección de contador del 8/10/2026
 
 - El ordinal usa `start.displayed.page` de la ubicación confirmada, más los tamaños de spine anteriores. El índice de caracteres no representa un avance visual.

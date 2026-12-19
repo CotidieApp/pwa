@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useCommittedCallback } from '@/hooks/useCommittedCallback';
-import ePub, { type Book, type Rendition } from 'epubjs';
+import ePub, { type Book, type Contents, type Rendition } from 'epubjs';
 import { EpubReadingController } from '@/lib/epub-reader/controller';
 import { openEpubBook } from '@/lib/epub-reader/open';
 import { EpubRelativePaginator, getReaderFileName } from '@/lib/epub-reader/pagination';
@@ -52,6 +51,8 @@ import {
   getElementCfi,
   getExcerptFromElement,
   detectNtBookId,
+  findHighlightAtPoint,
+  getHighlightRange,
   snapToGrid,
 } from '@/lib/epub-reader/helpers';
 import { ReaderTocPanel } from '@/components/epub-reader/ReaderTocPanel';
@@ -77,7 +78,7 @@ export default function EpubReader({
   const renditionRef = useRef<Rendition | null>(null);
   const isMountedRef = useRef(true);
   const showControlsRef = useRef(true);
-  const readerTapHandlerRef = useRef<(event: MouseEvent) => void>(() => undefined);
+  const readerTapHandlerRef = useRef<(event: MouseEvent, contents: Contents) => void>(() => undefined);
   const controllerRef = useRef<EpubReadingController | null>(null);
   const paginatorRef = useRef<EpubRelativePaginator | null>(null);
   const lastLayoutSizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -107,7 +108,9 @@ export default function EpubReader({
   const highlightsRef = useRef<HighlightItem[]>([]);
   const [pendingSelectionCfi, setPendingSelectionCfi] = useState('');
   const [pendingSelectionText, setPendingSelectionText] = useState('');
-  const [pendingSelectionHighlightIds, setPendingSelectionHighlightIds] = useState<string[]>([]);
+  const [pendingSelectionHighlightCfis, setPendingSelectionHighlightCfis] = useState<string[]>([]);
+  const [tappedHighlightCfi, setTappedHighlightCfi] = useState('');
+  const tappedHighlight = highlights.find((item) => item.cfiRange === tappedHighlightCfi);
   const [highlightNoteDraft, setHighlightNoteDraft] = useState('');
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<'toc' | 'search' | 'bookmarks' | 'highlights'>('toc');
@@ -384,6 +387,8 @@ export default function EpubReader({
       setSearchResults([]);
       setPendingSelectionCfi('');
       setPendingSelectionText('');
+      setPendingSelectionHighlightCfis([]);
+      setTappedHighlightCfi('');
       setHighlightNoteDraft('');
       setTocBookFilter('all');
 
@@ -468,7 +473,7 @@ export default function EpubReader({
         rendition.themes.override('background-color', readerBackgroundColor);
         rendition.themes.override('font-family', readerFontFamily);
         rendition.themes.fontSize(`${readerFontSize}%`);
-        rendition.hooks.content.register((contents: any) => {
+        rendition.hooks.content.register((contents: Contents) => {
           applyReaderAppearanceToContents(
             contents,
             appearanceRef.current.text,
@@ -479,7 +484,9 @@ export default function EpubReader({
           const doc = contents?.document as Document | undefined;
           if (!doc || doc.documentElement.dataset.cotidieReaderTapBound === 'true') return readiness;
           doc.documentElement.dataset.cotidieReaderTapBound = 'true';
-          doc.addEventListener('click', (event) => readerTapHandlerRef.current(event));
+          doc.addEventListener('click', (event) => {
+            if (!cancelled) readerTapHandlerRef.current(event, contents);
+          });
           doc.addEventListener('selectionchange', () => {
             const remainingSelection = doc.getSelection?.()?.toString().trim() ?? '';
             if (remainingSelection) return;
@@ -489,7 +496,7 @@ export default function EpubReader({
             if (highlightNoteDraftRef.current.trim() || bookmarkLabelRef.current.trim()) return;
             setPendingSelectionCfi('');
             setPendingSelectionText('');
-            setPendingSelectionHighlightIds([]);
+            setPendingSelectionHighlightCfis([]);
             setHighlightNoteDraft('');
           });
           return readiness;
@@ -510,35 +517,23 @@ export default function EpubReader({
           );
         };
 
-        const onSelected = (cfiRange: string, contents: any) => {
+        const onSelected = (cfiRange: string, contents: Contents) => {
           try {
             if (cancelled || !isMountedRef.current) return;
+            setTappedHighlightCfi('');
             setPendingSelectionCfi(cfiRange);
-            const selectedText = contents?.window?.getSelection?.()?.toString?.() ?? '';
+            const selectedText = contents.document.getSelection()?.toString() ?? '';
             setPendingSelectionText(selectedText.trim());
-            const selectedRange = contents?.range?.(cfiRange) as Range | undefined;
-            const rangeConstants = contents?.window?.Range;
-            const overlappingIds = selectedRange && rangeConstants
-              ? highlightsRef.current
-                  .filter((item) => {
-                    try {
-                      const highlightedRange = contents?.range?.(item.cfiRange) as Range | undefined;
-                      if (!highlightedRange || highlightedRange.startContainer.ownerDocument !== selectedRange.startContainer.ownerDocument) {
-                        return false;
-                      }
-                      return (
-                        selectedRange.compareBoundaryPoints(rangeConstants.START_TO_END, highlightedRange) < 0 &&
-                        selectedRange.compareBoundaryPoints(rangeConstants.END_TO_START, highlightedRange) > 0
-                      );
-                    } catch {
-                      return item.cfiRange === cfiRange;
-                    }
-                  })
-                  .map((item) => item.id)
-              : highlightsRef.current
-                  .filter((item) => item.cfiRange === cfiRange)
-                  .map((item) => item.id);
-            setPendingSelectionHighlightIds(overlappingIds);
+            const selectedRange = getHighlightRange(contents, cfiRange);
+            const overlappingCfis = highlightsRef.current.filter((item) => {
+              if (item.cfiRange === cfiRange) return true;
+              if (!selectedRange) return false;
+              const highlightedRange = getHighlightRange(contents, item.cfiRange);
+              return highlightedRange &&
+                selectedRange.compareBoundaryPoints(Range.START_TO_END, highlightedRange) > 0 &&
+                selectedRange.compareBoundaryPoints(Range.END_TO_START, highlightedRange) < 0;
+            }).map((item) => item.cfiRange);
+            setPendingSelectionHighlightCfis(overlappingCfis);
           } catch (err) {
             const message = err instanceof Error ? err.message : 'Fallo en callback selected.';
             pushDevLiveTrace({
@@ -765,11 +760,16 @@ export default function EpubReader({
     setShowControls(false);
   };
 
-  readerTapHandlerRef.current = (event) => {
-    const selection = event.view?.getSelection?.()?.toString().trim() ?? '';
+  readerTapHandlerRef.current = (event, contents) => {
+    const selection = contents.document.getSelection()?.toString().trim() ?? '';
     if (selection) return;
     const target = event.target as Element | null;
     if (target?.closest?.('a, button, input, textarea, select')) return;
+    const highlight = status === 'ready'
+      ? findHighlightAtPoint(contents, highlightsRef.current, event.clientX, event.clientY)
+      : undefined;
+    setTappedHighlightCfi(highlight?.cfiRange ?? '');
+    if (highlight) return;
     if (showControlsRef.current) {
       pushDevLiveTrace({
         level: 'info',
@@ -919,7 +919,8 @@ export default function EpubReader({
     contents.forEach((content: any) => content?.window?.getSelection?.()?.removeAllRanges?.());
     setPendingSelectionCfi('');
     setPendingSelectionText('');
-    setPendingSelectionHighlightIds([]);
+    setPendingSelectionHighlightCfis([]);
+    setTappedHighlightCfi('');
     setHighlightNoteDraft('');
   };
 
@@ -947,28 +948,23 @@ export default function EpubReader({
         }
       );
     } catch {}
-    persistHighlights([item, ...highlights]);
+    persistHighlights([item, ...highlightsRef.current]);
     clearPendingSelection();
   };
 
-  const removeHighlight = (item: HighlightItem) => {
-    try {
-      (renditionRef.current as any)?.annotations?.remove(item.cfiRange, 'highlight');
-    } catch {}
-    persistHighlights(highlights.filter((h) => h.id !== item.id));
+  const removeHighlights = (cfiRanges: Set<string>) => {
+    for (const cfiRange of cfiRanges) {
+      try {
+        renditionRef.current?.annotations.remove(cfiRange, 'highlight');
+      } catch {}
+    }
+    persistHighlights(highlightsRef.current.filter((item) => !cfiRanges.has(item.cfiRange)));
   };
 
   const removeHighlightsFromSelection = () => {
-    if (pendingSelectionHighlightIds.length === 0) return;
-    const selectedIds = new Set(pendingSelectionHighlightIds);
-    const selectedHighlights = highlightsRef.current.filter((item) => selectedIds.has(item.id));
-    const cfiRanges = new Set(selectedHighlights.map((item) => item.cfiRange));
-    cfiRanges.forEach((cfiRange) => {
-      try {
-        (renditionRef.current as any)?.annotations?.remove(cfiRange, 'highlight');
-      } catch {}
-    });
-    persistHighlights(highlightsRef.current.filter((item) => !selectedIds.has(item.id)));
+    const cfiRanges = tappedHighlight ? [tappedHighlight.cfiRange] : pendingSelectionHighlightCfis;
+    if (!cfiRanges.length) return;
+    removeHighlights(new Set(cfiRanges));
     clearPendingSelection();
   };
 
@@ -993,40 +989,18 @@ export default function EpubReader({
         paddingRight: 'env(safe-area-inset-right, 0px)',
       }}
     >
-      {typeof document !== 'undefined'
-        ? createPortal(
-            <>
-              <div
-                aria-hidden="true"
-                data-system-bar-layer="top"
-                className="pointer-events-none fixed inset-x-0 top-0 z-[45]"
-                style={{
-                  height: 'env(safe-area-inset-top, 0px)',
-                  backgroundColor: readerBackgroundColor,
-                }}
-              />
-              <div
-                aria-hidden="true"
-                data-system-bar-layer="bottom"
-                className="pointer-events-none fixed inset-x-0 bottom-0 z-[45]"
-                style={{
-                  height: 'env(safe-area-inset-bottom, 0px)',
-                  backgroundColor: readerBackgroundColor,
-                }}
-              />
-            </>,
-            document.body
-          )
-        : null}
-      <div
-        className={cn('absolute inset-x-0 top-0 z-20 space-y-2 p-3', !showControls && 'hidden')}
-        // Absolute top-0 anchors to the parent's padding box (the screen edge),
-        // ignoring its paddingTop: env(safe-area-inset-top). Without this offset
-        // the controls slide under the status bar and get covered by the opaque
-        // system-bar layer drawn over that inset.
-        style={{ top: 'env(safe-area-inset-top, 0px)' }}
+      {/* ThemeManager samples this surface before the reader background at z-120. */}
+      <header
+        data-system-bar-surface=""
+        className={cn(
+          'absolute inset-x-0 top-0 z-[121] space-y-2 border-b border-border bg-card pb-3 text-card-foreground',
+          'pt-[calc(0.75rem+env(safe-area-inset-top,0px))]',
+          'pl-[calc(0.75rem+env(safe-area-inset-left,0px))]',
+          'pr-[calc(0.75rem+env(safe-area-inset-right,0px))]',
+          !showControls && 'hidden'
+        )}
       >
-        <div className="rounded-lg border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
+        <div className="p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               {onClose ? (
@@ -1117,7 +1091,7 @@ export default function EpubReader({
         {navigationError && status === 'ready' && (
           <div className="text-xs text-destructive">{navigationError}</div>
         )}
-      </div>
+      </header>
 
       <div
         className="relative overflow-hidden flex-1 min-h-0"
@@ -1140,15 +1114,15 @@ export default function EpubReader({
       </div>
 
       <ReaderSelectionToolbar
-        pendingSelectionCfi={pendingSelectionCfi}
-        showBookmarkInput={showControls}
+        pendingSelectionCfi={tappedHighlight?.cfiRange ?? pendingSelectionCfi}
+        showBookmarkInput={showControls && !tappedHighlight}
         readerBackgroundColor={readerBackgroundColor}
-        pendingSelectionText={pendingSelectionText}
+        pendingSelectionText={tappedHighlight?.text ?? pendingSelectionText}
         highlightNoteDraft={highlightNoteDraft}
         setHighlightNoteDraft={setHighlightNoteDraft}
         addHighlightFromSelection={addHighlightFromSelection}
         removeHighlightsFromSelection={removeHighlightsFromSelection}
-        selectionHasHighlight={pendingSelectionHighlightIds.length > 0}
+        selectionHasHighlight={Boolean(tappedHighlight) || pendingSelectionHighlightCfis.length > 0}
         status={status}
         clearPendingSelection={clearPendingSelection}
         bookmarkLabel={bookmarkLabel}
@@ -1250,7 +1224,7 @@ export default function EpubReader({
                 displayAndPersist={displayAndPersist}
                 setIsPanelOpen={setIsPanelOpen}
                 updateHighlightNote={updateHighlightNote}
-                removeHighlight={removeHighlight}
+                removeHighlight={(item) => removeHighlights(new Set([item.cfiRange]))}
               />
             )}
 

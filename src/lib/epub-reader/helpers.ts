@@ -1,4 +1,4 @@
-import type { Rendition } from 'epubjs';
+import { EpubCFI, type Contents, type Rendition } from 'epubjs';
 import {
   READER_STYLE_TAG_ID,
   READER_FONT_STYLESHEET_ID,
@@ -7,11 +7,36 @@ import {
   EPUB_FONT_SIZE_STORAGE_KEY,
   NT_BOOKS,
 } from './constants';
-import type { NtReference, ReaderThemeColors, StoredReaderLocation, TocEntry } from './types';
+import type { HighlightItem, NtReference, ReaderThemeColors, StoredReaderLocation, TocEntry } from './types';
 
 export const toStorageKey = (fileName: string) => `cotidie_epub_location_${fileName.trim().toLowerCase()}`;
 export const toBookmarksKey = (fileName: string) => `cotidie_epub_bookmarks_${fileName.trim().toLowerCase()}`;
 export const toHighlightsKey = (fileName: string) => `cotidie_epub_highlights_${fileName.trim().toLowerCase()}`;
+
+export function getHighlightRange(contents: Contents, cfiRange: string): Range | null {
+  try {
+    // epub.js can resolve the document-relative part of a CFI in the wrong chapter.
+    if (new EpubCFI(cfiRange).spinePos !== contents.sectionIndex) return null;
+    const range = contents.range(cfiRange);
+    return range && !range.collapsed ? range : null;
+  } catch {
+    return null;
+  }
+}
+
+export function findHighlightAtPoint(
+  contents: Contents,
+  highlights: readonly HighlightItem[],
+  x: number,
+  y: number
+): HighlightItem | undefined {
+  return highlights.find((item) => {
+    const range = getHighlightRange(contents, item.cfiRange);
+    return range && Array.from(range.getClientRects()).some(
+      (rect) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
+    );
+  });
+}
 
 /**
  * Redondea una dimensión de píxeles al múltiplo más cercano de `grid`.
