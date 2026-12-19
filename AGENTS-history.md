@@ -9096,3 +9096,21 @@ Pasaron 52 pruebas de lectura y persistencia, incluida una regresión para subra
 ### Archivos Modificados
 
 `src/components/EpubReader.tsx`, `src/lib/epub-reader/helpers.ts`, `tests/reading-persistence.cjs`, `tests/READING-VALIDATION.md` y `AGENTS-history.md`.
+
+## 2026-12-19 — APK local de Cotidie 6.6.7
+
+### Planificacion
+
+Empaquetar el encabezado de borde a borde, la opción de quitar subrayados con un toque y el formato de tamaños de la biblioteca personal.
+
+### Ejecucion
+
+Se esperó a que la compilación anterior liberara el coordinador. El flujo del proyecto generó `dist/cotidie-installer-v6.6.7.apk` y registró el código en el commit local `3d2eefe26`. La copia a Drive, el push y la publicación quedaron omitidos.
+
+### Validacion
+
+Pasaron 52 pruebas de lectura y persistencia, TypeScript, la compilación web, la comprobación de 125 entradas de precaché y `assembleRelease`. El APK contiene los tres cambios y declara `com.benjamin.studio`, versión 6.6.7 y código 131. Se verificó la firma v2 con el mismo certificado de la 6.6.6 y el SHA-256 `e8e8c88e68665b40673d30e9795db1f9080341b4d00ad830d285f4b22a180c1c`. Queda pendiente la prueba en Android físico.
+
+### Archivos Modificados
+
+`android/app/build.gradle`, `package.json`, `package-lock.json`, `src/lib/version.ts` y `AGENTS-history.md`, además del instalador local en `dist/`.
